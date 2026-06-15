@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OpenTelemetry Collector Configuration",
+  "type": "object",
+  "required": ["receivers", "exporters", "service"],
+  "properties": {
+    "extensions": { "type": "object" },
+    "receivers": { "type": "object" },
+    "processors": { "type": "object" },
+    "exporters": { "type": "object" },
+    "connectors": { "type": "object" },
+    "service": { "type": "object" }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,181 @@
+name: claude-code-otel-full-local
+
+services:
+  clickhouse:
+    image: clickhouse/clickhouse-server:26.5.1
+    container_name: claude-code-clickhouse
+    hostname: clickhouse
+    environment:
+      CLICKHOUSE_DB: otel
+      CLICKHOUSE_USER: default
+      CLICKHOUSE_PASSWORD: ""
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+    volumes:
+      - clickhouse_data:/var/lib/clickhouse
+      - ./clickhouse/initdb:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "127.0.0.1:8123:8123"   # ClickHouse HTTP
+      - "127.0.0.1:9000:9000"   # ClickHouse native protocol for Grafana/OTel exporter
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    healthcheck:
+      test: ["CMD-SHELL", "clickhouse-client --query 'SELECT 1' >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  otelcol-init:
+    image: busybox:1.36
+    container_name: claude-code-otelcol-init
+    command:
+      - sh
+      - -c
+      - |
+        mkdir -p /var/lib/otelcol/file_storage
+        chown -R 10001:10001 /var/lib/otelcol/file_storage || true
+        chmod -R 0777 /var/lib/otelcol/file_storage
+    volumes:
+      - otelcol_file_storage:/var/lib/otelcol/file_storage
+    restart: "no"
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.154.0
+    container_name: claude-code-otel-collector
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./otel-collector-config.yaml:/etc/otelcol/config.yaml:ro
+      - ./claude-raw-api-bodies:/claude-raw-api-bodies:ro
+      - otelcol_file_storage:/var/lib/otelcol/file_storage
+    ports:
+      - "127.0.0.1:4317:4317"   # OTLP/gRPC from Claude Code on the host
+      - "127.0.0.1:4318:4318"   # OTLP/HTTP from Claude Code on the host
+      - "127.0.0.1:8888:8888"   # Collector self metrics
+      - "127.0.0.1:8889:8889"   # Prometheus scrape endpoint for Claude Code metrics
+      - "127.0.0.1:13133:13133" # Collector health check
+      - "127.0.0.1:55679:55679" # Collector zPages
+    depends_on:
+      otelcol-init:
+        condition: service_completed_successfully
+      clickhouse:
+        condition: service_healthy
+      loki:
+        condition: service_started
+      tempo:
+        condition: service_started
+    restart: unless-stopped
+
+  raw-body-loader:
+    image: python:3.12-alpine
+    container_name: claude-code-raw-body-loader
+    command: ["python", "/app/raw_body_loader.py"]
+    volumes:
+      - ./raw-body-loader/raw_body_loader.py:/app/raw_body_loader.py:ro
+      - ./claude-raw-api-bodies:/raw-api-bodies:rw
+      - raw_body_loader_state:/state
+    environment:
+      RAW_BODY_DIR: /raw-api-bodies
+      RAW_BODY_LOADER_STATE: /state/state.json
+      CLICKHOUSE_URL: http://clickhouse:8123
+      CLICKHOUSE_DATABASE: otel
+      CLICKHOUSE_TABLE: claude_raw_api_bodies
+      POLL_SECONDS: "2"
+      LOG_EVERY_SCAN: "0"
+      DELETE_AFTER_INGEST: "1"
+      DELETE_AFTER_INGEST_MIN_AGE_SECONDS: "60"
+      INGEST_MIN_AGE_SECONDS: "10"
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v3.12.0
+    container_name: claude-code-prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+      - --web.enable-lifecycle
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    restart: unless-stopped
+
+  loki:
+    image: grafana/loki:3.7.2
+    container_name: claude-code-loki
+    command: ["-config.file=/etc/loki/local-config.yaml"]
+    volumes:
+      - ./loki-config.yaml:/etc/loki/local-config.yaml:ro
+      - loki_data:/loki
+    ports:
+      - "127.0.0.1:3100:3100"
+    restart: unless-stopped
+
+  tempo-init:
+    image: busybox:1.36
+    container_name: claude-code-tempo-init
+    command:
+      - sh
+      - -c
+      - |
+        mkdir -p /var/tempo/wal /var/tempo/blocks
+        chown -R 10001:10001 /var/tempo
+        chmod -R 0775 /var/tempo
+    volumes:
+      - tempo_data:/var/tempo
+    restart: "no"
+
+  tempo:
+    image: grafana/tempo:3.0.0
+    container_name: claude-code-tempo
+    command: ["-config.file=/etc/tempo/tempo.yaml"]
+    volumes:
+      - ./tempo.yaml:/etc/tempo/tempo.yaml:ro
+      - tempo_data:/var/tempo
+    ports:
+      - "127.0.0.1:3200:3200"
+    depends_on:
+      tempo-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:13.0.2
+    container_name: claude-code-grafana
+    environment:
+      GF_SECURITY_ADMIN_USER: "${GRAFANA_ADMIN_USER:-admin}"
+      GF_SECURITY_ADMIN_PASSWORD: "${GRAFANA_ADMIN_PASSWORD:-local-admin}"
+      GF_AUTH_ANONYMOUS_ENABLED: "${GRAFANA_AUTH_ANONYMOUS_ENABLED:-false}"
+      GF_USERS_DEFAULT_THEME: "${GRAFANA_DEFAULT_THEME:-light}"
+      GF_INSTALL_PLUGINS: "grafana-clickhouse-datasource 4.17.0"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+      prometheus:
+        condition: service_started
+      loki:
+        condition: service_started
+      tempo:
+        condition: service_started
+    restart: unless-stopped
+
+volumes:
+  clickhouse_data:
+  prometheus_data:
+  grafana_data:
+  loki_data:
+  tempo_data:
+  otelcol_file_storage:
+  raw_body_loader_state:

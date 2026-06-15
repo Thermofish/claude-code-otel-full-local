@@ -1,0 +1,105 @@
+# Claude Code PromQL cookbook
+
+# Discover Claude Code / OTel Collector metrics.
+{__name__=~"claude_code_.*"}
+
+# Token totals over the past hour using a previous-window baseline.
+# This avoids plain increase() returning 0 when Prometheus first observes a
+# newly-created Claude Code counter after it is already non-zero.
+sum(
+  (
+    clamp_min(
+      max_over_time(claude_code_token_usage_tokens_total[1h])
+      - max_over_time(claude_code_token_usage_tokens_total[1h] offset 1h),
+      0
+    )
+  )
+  or
+  max_over_time(claude_code_token_usage_tokens_total[1h])
+)
+
+# Token totals by type over the past hour.
+sum by (type) (
+  (
+    clamp_min(
+      max_over_time(claude_code_token_usage_tokens_total[1h])
+      - max_over_time(claude_code_token_usage_tokens_total[1h] offset 1h),
+      0
+    )
+  )
+  or
+  max_over_time(claude_code_token_usage_tokens_total[1h])
+)
+
+# Output tokens over the past hour.
+sum(
+  (
+    clamp_min(
+      max_over_time(claude_code_token_usage_tokens_total{type="output"}[1h])
+      - max_over_time(claude_code_token_usage_tokens_total{type="output"}[1h] offset 1h),
+      0
+    )
+  )
+  or
+  max_over_time(claude_code_token_usage_tokens_total{type="output"}[1h])
+)
+
+# Estimated API cost over the past hour.
+sum(
+  (
+    clamp_min(
+      max_over_time(claude_code_cost_usage_USD_total[1h])
+      - max_over_time(claude_code_cost_usage_USD_total[1h] offset 1h),
+      0
+    )
+  )
+  or
+  max_over_time(claude_code_cost_usage_USD_total[1h])
+)
+
+# Estimated API cost by model over the past hour.
+sum by (model) (
+  (
+    clamp_min(
+      max_over_time(claude_code_cost_usage_USD_total[1h])
+      - max_over_time(claude_code_cost_usage_USD_total[1h] offset 1h),
+      0
+    )
+  )
+  or
+  max_over_time(claude_code_cost_usage_USD_total[1h])
+)
+
+# Sessions over the past 24 hours.
+# Count distinct session_id series seen in the range. This is more useful than
+# increase() for this metric because the counter may appear already initialized.
+count(
+  count by (session_id) (
+    max_over_time(claude_code_session_count_total[24h])
+  )
+)
+
+# Active seconds by activity type, if emitted by your Claude Code version.
+sum by (type) (
+  increase(claude_code_active_time_seconds_total[24h])
+)
+
+# Code edit lines by type, if emitted by your Claude Code activity/version.
+sum by (type) (
+  increase({__name__=~"claude_code_lines_of_code_count(_lines)?_total"}[24h])
+)
+
+# Code edit / permission decisions, if emitted by your Claude Code activity/version.
+sum by (tool_name, decision, source) (
+  increase(claude_code_code_edit_tool_decision_total[24h])
+)
+
+# Pull/merge requests created through shell or MCP activity, if emitted.
+sum(
+  increase(claude_code_pull_request_count_total[24h])
+)
+
+# Git commits created through shell activity, if emitted.
+sum(
+  increase(claude_code_commit_count_total[24h])
+)

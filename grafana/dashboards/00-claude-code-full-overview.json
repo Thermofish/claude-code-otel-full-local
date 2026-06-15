@@ -1,0 +1,863 @@
+{
+  "id": null,
+  "uid": "claude-code-full-overview",
+  "title": "Claude Code / 00 Full OTel Overview",
+  "tags": [
+    "claude-code",
+    "opentelemetry",
+    "local",
+    "full-detail"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "model",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": "label_values(claude_code_token_usage_tokens_total, model)",
+        "refresh": 1,
+        "includeAll": true,
+        "multi": true,
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "session_id",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": "label_values(claude_code_session_count_total, session_id)",
+        "refresh": 1,
+        "includeAll": true,
+        "multi": true,
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "text",
+      "title": "What this stack captures",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 3
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "\n**Claude Code full local OpenTelemetry capture.** Metrics go to Prometheus and ClickHouse, events/logs go to ClickHouse and Loki, traces go to ClickHouse and Tempo, and untruncated raw Messages API bodies are copied from `./claude-raw-api-bodies` into `otel.claude_raw_api_bodies_deduped`.\n\nUse the dashboard variables to filter Prometheus metrics by model/session. Use the Events and Tools dashboards for ClickHouse-level filtering by event, user, prompt, tool, and file path.\n"
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Tokens in range",
+      "gridPos": {
+        "x": 0,
+        "y": 3,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum((clamp_min(max_over_time(claude_code_token_usage_tokens_total{model=~\"$model\", session_id=~\"$session_id\"}[$__range]) - max_over_time(claude_code_token_usage_tokens_total{model=~\"$model\", session_id=~\"$session_id\"}[$__range] offset $__range), 0)) or max_over_time(claude_code_token_usage_tokens_total{model=~\"$model\", session_id=~\"$session_id\"}[$__range])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto"
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Output tokens",
+      "gridPos": {
+        "x": 4,
+        "y": 3,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum((clamp_min(max_over_time(claude_code_token_usage_tokens_total{type=\"output\", model=~\"$model\", session_id=~\"$session_id\"}[$__range]) - max_over_time(claude_code_token_usage_tokens_total{type=\"output\", model=~\"$model\", session_id=~\"$session_id\"}[$__range] offset $__range), 0)) or max_over_time(claude_code_token_usage_tokens_total{type=\"output\", model=~\"$model\", session_id=~\"$session_id\"}[$__range])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto"
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Estimated cost",
+      "gridPos": {
+        "x": 8,
+        "y": 3,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum((clamp_min(max_over_time(claude_code_cost_usage_USD_total{model=~\"$model\", session_id=~\"$session_id\"}[$__range]) - max_over_time(claude_code_cost_usage_USD_total{model=~\"$model\", session_id=~\"$session_id\"}[$__range] offset $__range), 0)) or max_over_time(claude_code_cost_usage_USD_total{model=~\"$model\", session_id=~\"$session_id\"}[$__range])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto"
+      }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Sessions",
+      "gridPos": {
+        "x": 12,
+        "y": 3,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "count(count by (session_id) (max_over_time(claude_code_session_count_total{session_id=~\"$session_id\"}[$__range]))) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto"
+      }
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Lines changed",
+      "gridPos": {
+        "x": 16,
+        "y": 3,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum((clamp_min(max_over_time({__name__=~\"claude_code_lines_of_code_count(_lines)?_total\", session_id=~\"$session_id\"}[$__range]) - max_over_time({__name__=~\"claude_code_lines_of_code_count(_lines)?_total\", session_id=~\"$session_id\"}[$__range] offset $__range), 0)) or max_over_time({__name__=~\"claude_code_lines_of_code_count(_lines)?_total\", session_id=~\"$session_id\"}[$__range])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto"
+      },
+      "description": "This panel stays empty until Claude Code emits the corresponding code-edit/tool-decision metric. The PromQL now uses the expected Prometheus metric name."
+    },
+    {
+      "id": 7,
+      "type": "stat",
+      "title": "Active seconds",
+      "gridPos": {
+        "x": 20,
+        "y": 3,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum((clamp_min(max_over_time(claude_code_active_time_seconds_total{session_id=~\"$session_id\"}[$__range]) - max_over_time(claude_code_active_time_seconds_total{session_id=~\"$session_id\"}[$__range] offset $__range), 0)) or max_over_time(claude_code_active_time_seconds_total{session_id=~\"$session_id\"}[$__range])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto"
+      }
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Token usage rate by type",
+      "gridPos": {
+        "x": 0,
+        "y": 11,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (type) (rate(claude_code_token_usage_tokens_total{model=~\"$model\", session_id=~\"$session_id\"}[$__rate_interval]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "legendFormat": "{{type}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "tokens/sec"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Estimated cost rate by model",
+      "gridPos": {
+        "x": 12,
+        "y": 11,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (model) (rate(claude_code_cost_usage_USD_total{model=~\"$model\", session_id=~\"$session_id\"}[$__rate_interval]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "legendFormat": "{{model}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Lines added/removed rate",
+      "gridPos": {
+        "x": 0,
+        "y": 19,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (type) (rate({__name__=~\"claude_code_lines_of_code_count(_lines)?_total\", session_id=~\"$session_id\"}[$__rate_interval]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "legendFormat": "{{type}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "lines/sec"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "description": "This panel stays empty until Claude Code emits the corresponding code-edit/tool-decision metric. The PromQL now uses the expected Prometheus metric name."
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Tool permission decisions",
+      "gridPos": {
+        "x": 12,
+        "y": 19,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (tool_name, decision, source) (rate(claude_code_code_edit_tool_decision_total{session_id=~\"$session_id\"}[$__rate_interval]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "legendFormat": "{{tool_name}} {{decision}} / {{source}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "description": "This panel stays empty until Claude Code emits the corresponding code-edit/tool-decision metric. The PromQL now uses the expected Prometheus metric name."
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "OTel event/log volume by event.name",
+      "gridPos": {
+        "x": 0,
+        "y": 27,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "queryType": "sql",
+          "rawSql": "\nSELECT $__timeInterval(Timestamp) AS time,\n       if(LogAttributes['event.name'] != '', LogAttributes['event.name'], if(EventName != '', EventName, Body)) AS event_name,\n       count() AS value\nFROM otel_logs\nWHERE ServiceName = 'claude-code'\n  AND $__timeFilter(Timestamp)\nGROUP BY time, event_name\nORDER BY time\n",
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 13,
+      "type": "table",
+      "title": "Event counts in range",
+      "gridPos": {
+        "x": 12,
+        "y": 27,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "queryType": "sql",
+          "rawSql": "\nSELECT if(LogAttributes['event.name'] != '', LogAttributes['event.name'], if(EventName != '', EventName, Body)) AS event_name,\n       count() AS events,\n       uniqExact(LogAttributes['session.id']) AS sessions,\n       uniqExact(LogAttributes['prompt.id']) AS prompts\nFROM otel_logs\nWHERE ServiceName = 'claude-code'\n  AND $__timeFilter(Timestamp)\nGROUP BY event_name\nORDER BY events DESC\nLIMIT 200\n",
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "countRows": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "id": 14,
+      "type": "table",
+      "title": "Recent API requests",
+      "gridPos": {
+        "x": 0,
+        "y": 35,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "queryType": "sql",
+          "rawSql": "\nSELECT Timestamp,\n       LogAttributes['user.email'] AS user_email,\n       LogAttributes['session.id'] AS session_id,\n       LogAttributes['prompt.id'] AS prompt_id,\n       LogAttributes['model'] AS model,\n       toFloat64OrZero(LogAttributes['cost_usd']) AS cost_usd,\n       toUInt64OrZero(LogAttributes['input_tokens']) AS input_tokens,\n       toUInt64OrZero(LogAttributes['output_tokens']) AS output_tokens,\n       toUInt64OrZero(LogAttributes['cache_read_tokens']) AS cache_read_tokens,\n       toUInt64OrZero(LogAttributes['cache_creation_tokens']) AS cache_creation_tokens,\n       toUInt64OrZero(LogAttributes['duration_ms']) AS duration_ms,\n       LogAttributes['request_id'] AS request_id,\n       LogAttributes['query_source'] AS query_source,\n       LogAttributes['effort'] AS effort\nFROM otel_logs\nWHERE ServiceName = 'claude-code'\n  AND $__timeFilter(Timestamp)\n  AND if(LogAttributes['event.name'] != '', LogAttributes['event.name'], if(EventName != '', EventName, Body)) = 'api_request'\nORDER BY Timestamp DESC\nLIMIT 500\n",
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "countRows": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "id": 15,
+      "type": "table",
+      "title": "Recent traces / root interactions",
+      "gridPos": {
+        "x": 0,
+        "y": 43,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "queryType": "sql",
+          "rawSql": "\nSELECT Timestamp,\n       TraceId AS traceID,\n       SpanId,\n       SpanName,\n       Duration / 1000000 AS duration_ms,\n       SpanAttributes['interaction.sequence'] AS interaction_sequence,\n       SpanAttributes['user_prompt_length'] AS user_prompt_length,\n       SpanAttributes['interaction.duration_ms'] AS interaction_duration_ms,\n       StatusCode,\n       toString(SpanAttributes) AS span_attributes\nFROM otel_traces\nWHERE ServiceName = 'claude-code'\n  AND $__timeFilter(Timestamp)\n  AND SpanName = 'claude_code.interaction'\nORDER BY Timestamp DESC\nLIMIT 200\n",
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "countRows": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto"
+      },
+      "id": 16,
+      "title": "Commits created",
+      "gridPos": {
+        "x": 0,
+        "y": 7,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum((clamp_min(max_over_time(claude_code_commit_count_total{session_id=~\"$session_id\"}[$__range]) - max_over_time(claude_code_commit_count_total{session_id=~\"$session_id\"}[$__range] offset $__range), 0)) or max_over_time(claude_code_commit_count_total{session_id=~\"$session_id\"}[$__range])) or vector(0)",
+          "legendFormat": "",
+          "range": false,
+          "refId": "A",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto"
+      },
+      "id": 17,
+      "title": "Pull/Merge Requests created",
+      "gridPos": {
+        "x": 6,
+        "y": 7,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum((clamp_min(max_over_time(claude_code_pull_request_count_total{session_id=~\"$session_id\"}[$__range]) - max_over_time(claude_code_pull_request_count_total{session_id=~\"$session_id\"}[$__range] offset $__range), 0)) or max_over_time(claude_code_pull_request_count_total{session_id=~\"$session_id\"}[$__range])) or vector(0)",
+          "legendFormat": "",
+          "range": false,
+          "refId": "A",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 18,
+      "type": "text",
+      "title": "Workflow metrics note",
+      "gridPos": {
+        "x": 12,
+        "y": 7,
+        "w": 12,
+        "h": 4
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "Commits, pull/merge requests, lines changed, and code-edit permission metrics appear only after Claude Code performs those specific workflow actions."
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      }
+    }
+  ]
+}

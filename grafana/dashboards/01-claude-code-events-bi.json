@@ -1,0 +1,511 @@
+{
+  "id": null,
+  "uid": "claude-code-events-bi",
+  "title": "Claude Code / 01 Events BI Explorer",
+  "tags": [
+    "claude-code",
+    "opentelemetry",
+    "local",
+    "full-detail"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "event_name",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-clickhouse-datasource",
+          "uid": "clickhouse"
+        },
+        "query": "SELECT DISTINCT if(LogAttributes['event.name'] != '', LogAttributes['event.name'], if(EventName != '', EventName, Body)) AS value FROM otel_logs WHERE ServiceName='claude-code' AND Timestamp >= now() - INTERVAL 30 DAY AND value != '' ORDER BY value",
+        "refresh": 2,
+        "includeAll": true,
+        "multi": true,
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "user",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-clickhouse-datasource",
+          "uid": "clickhouse"
+        },
+        "query": "SELECT DISTINCT if(LogAttributes['user.email'] != '', LogAttributes['user.email'], if(ResourceAttributes['enduser.id'] != '', ResourceAttributes['enduser.id'], LogAttributes['user.id'])) AS value FROM otel_logs WHERE ServiceName='claude-code' AND Timestamp >= now() - INTERVAL 30 DAY AND value != '' ORDER BY value",
+        "refresh": 2,
+        "includeAll": true,
+        "multi": true,
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "session_id",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-clickhouse-datasource",
+          "uid": "clickhouse"
+        },
+        "query": "SELECT DISTINCT LogAttributes['session.id'] AS value FROM otel_logs WHERE ServiceName='claude-code' AND Timestamp >= now() - INTERVAL 30 DAY AND value != '' ORDER BY value DESC LIMIT 1000",
+        "refresh": 2,
+        "includeAll": true,
+        "multi": true,
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "model",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-clickhouse-datasource",
+          "uid": "clickhouse"
+        },
+        "query": "SELECT DISTINCT LogAttributes['model'] AS value FROM otel_logs WHERE ServiceName='claude-code' AND Timestamp >= now() - INTERVAL 30 DAY AND value != '' ORDER BY value",
+        "refresh": 2,
+        "includeAll": true,
+        "multi": true,
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "text",
+      "title": "How to use this dashboard",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 3
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "\nThis dashboard queries the **ClickHouse OTel event/log table** directly. Filter by `event_name`, `user`, `session_id`, and `model`; select **All** to remove a filter. `prompt.id` is present in event rows and lets you reconstruct a complete turn.\n"
+      }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Filtered event volume",
+      "gridPos": {
+        "x": 0,
+        "y": 3,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "queryType": "sql",
+          "rawSql": "\nSELECT $__timeInterval(Timestamp) AS time,\n       if(LogAttributes['event.name'] != '', LogAttributes['event.name'], if(EventName != '', EventName, Body)) AS event_name,\n       count() AS value\nFROM otel_logs\nWHERE ServiceName = 'claude-code'\n  AND $__timeFilter(Timestamp)\n  AND $__conditionalAll(if(LogAttributes['event.name'] != '', LogAttributes['event.name'], if(EventName != '', EventName, Body)) IN (${event_name:singlequote}), $event_name)\n  AND $__conditionalAll(LogAttributes['session.id'] IN (${session_id:singlequote}), $session_id)\n  AND $__conditionalAll(if(LogAttributes['user.email'] != '', LogAttributes['user.email'], if(ResourceAttributes['enduser.id'] != '', ResourceAttributes['enduser.id'], LogAttributes['user.id'])) IN (${user:singlequote}), $user)\n  AND $__conditionalAll(LogAttributes['model'] IN (${model:singlequote}), $model)\nGROUP BY time, event_name\nORDER BY time\n",
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "table",
+      "title": "Filtered event breakdown",
+      "gridPos": {
+        "x": 12,
+        "y": 3,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "queryType": "sql",
+          "rawSql": "\nSELECT if(LogAttributes['event.name'] != '', LogAttributes['event.name'], if(EventName != '', EventName, Body)) AS event_name,\n       count() AS events,\n       uniqExact(LogAttributes['session.id']) AS sessions,\n       uniqExact(LogAttributes['prompt.id']) AS prompts,\n       min(Timestamp) AS first_seen,\n       max(Timestamp) AS last_seen\nFROM otel_logs\nWHERE ServiceName = 'claude-code'\n  AND $__timeFilter(Timestamp)\n  AND $__conditionalAll(if(LogAttributes['event.name'] != '', LogAttributes['event.name'], if(EventName != '', EventName, Body)) IN (${event_name:singlequote}), $event_name)\n  AND $__conditionalAll(LogAttributes['session.id'] IN (${session_id:singlequote}), $session_id)\n  AND $__conditionalAll(if(LogAttributes['user.email'] != '', LogAttributes['user.email'], if(ResourceAttributes['enduser.id'] != '', ResourceAttributes['enduser.id'], LogAttributes['user.id'])) IN (${user:singlequote}), $user)\n  AND $__conditionalAll(LogAttributes['model'] IN (${model:singlequote}), $model)\nGROUP BY event_name\nORDER BY events DESC\nLIMIT 200\n",
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "countRows": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "id": 4,
+      "type": "table",
+      "title": "All filtered event rows with attributes",
+      "gridPos": {
+        "x": 0,
+        "y": 10,
+        "w": 24,
+        "h": 10
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "queryType": "sql",
+          "rawSql": "\nSELECT Timestamp,\n       if(LogAttributes['event.name'] != '', LogAttributes['event.name'], if(EventName != '', EventName, Body)) AS event_name,\n       TraceId AS traceID,\n       LogAttributes['event.sequence'] AS sequence,\n       LogAttributes['user.email'] AS user_email,\n       ResourceAttributes['enduser.id'] AS enduser_id,\n       LogAttributes['session.id'] AS session_id,\n       LogAttributes['prompt.id'] AS prompt_id,\n       LogAttributes['model'] AS model,\n       LogAttributes['tool_name'] AS tool_name,\n       LogAttributes['tool_use_id'] AS tool_use_id,\n       Body,\n       toString(LogAttributes) AS log_attributes,\n       toString(ResourceAttributes) AS resource_attributes\nFROM otel_logs\nWHERE ServiceName = 'claude-code'\n  AND $__timeFilter(Timestamp)\n  AND $__conditionalAll(if(LogAttributes['event.name'] != '', LogAttributes['event.name'], if(EventName != '', EventName, Body)) IN (${event_name:singlequote}), $event_name)\n  AND $__conditionalAll(LogAttributes['session.id'] IN (${session_id:singlequote}), $session_id)\n  AND $__conditionalAll(if(LogAttributes['user.email'] != '', LogAttributes['user.email'], if(ResourceAttributes['enduser.id'] != '', ResourceAttributes['enduser.id'], LogAttributes['user.id'])) IN (${user:singlequote}), $user)\n  AND $__conditionalAll(LogAttributes['model'] IN (${model:singlequote}), $model)\nORDER BY Timestamp DESC\nLIMIT 1000\n",
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "countRows": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "id": 5,
+      "type": "table",
+      "title": "User prompts",
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "queryType": "sql",
+          "rawSql": "\nSELECT Timestamp,\n       LogAttributes['user.email'] AS user_email,\n       LogAttributes['session.id'] AS session_id,\n       LogAttributes['prompt.id'] AS prompt_id,\n       toUInt64OrZero(LogAttributes['prompt_length']) AS prompt_length,\n       LogAttributes['command_name'] AS command_name,\n       LogAttributes['command_source'] AS command_source,\n       LogAttributes['prompt'] AS prompt\nFROM otel_logs\nWHERE ServiceName = 'claude-code'\n  AND $__timeFilter(Timestamp)\n  AND $__conditionalAll(LogAttributes['session.id'] IN (${session_id:singlequote}), $session_id)\n  AND $__conditionalAll(if(LogAttributes['user.email'] != '', LogAttributes['user.email'], if(ResourceAttributes['enduser.id'] != '', ResourceAttributes['enduser.id'], LogAttributes['user.id'])) IN (${user:singlequote}), $user)\n  AND if(LogAttributes['event.name'] != '', LogAttributes['event.name'], if(EventName != '', EventName, Body)) = 'user_prompt'\nORDER BY Timestamp DESC\nLIMIT 500\n",
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "countRows": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "id": 6,
+      "type": "table",
+      "title": "API errors / refusals / retries exhausted",
+      "gridPos": {
+        "x": 12,
+        "y": 20,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "queryType": "sql",
+          "rawSql": "\nSELECT Timestamp,\n       if(LogAttributes['event.name'] != '', LogAttributes['event.name'], if(EventName != '', EventName, Body)) AS event_name,\n       LogAttributes['session.id'] AS session_id,\n       LogAttributes['prompt.id'] AS prompt_id,\n       LogAttributes['model'] AS model,\n       LogAttributes['status_code'] AS status_code,\n       LogAttributes['attempt'] AS attempt,\n       LogAttributes['total_attempts'] AS total_attempts,\n       LogAttributes['duration_ms'] AS duration_ms,\n       LogAttributes['request_id'] AS request_id,\n       LogAttributes['error'] AS error\nFROM otel_logs\nWHERE ServiceName = 'claude-code'\n  AND $__timeFilter(Timestamp)\n  AND $__conditionalAll(LogAttributes['session.id'] IN (${session_id:singlequote}), $session_id)\n  AND $__conditionalAll(if(LogAttributes['user.email'] != '', LogAttributes['user.email'], if(ResourceAttributes['enduser.id'] != '', ResourceAttributes['enduser.id'], LogAttributes['user.id'])) IN (${user:singlequote}), $user)\n  AND if(LogAttributes['event.name'] != '', LogAttributes['event.name'], if(EventName != '', EventName, Body)) IN ('api_error', 'api_refusal', 'api_retries_exhausted')\nORDER BY Timestamp DESC\nLIMIT 500\n",
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "countRows": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "id": 7,
+      "type": "table",
+      "title": "Permission/auth/security-relevant events",
+      "gridPos": {
+        "x": 0,
+        "y": 29,
+        "w": 24,
+        "h": 10
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "queryType": "sql",
+          "rawSql": "\nSELECT Timestamp,\n       if(LogAttributes['event.name'] != '', LogAttributes['event.name'], if(EventName != '', EventName, Body)) AS event_name,\n       LogAttributes['user.email'] AS user_email,\n       LogAttributes['session.id'] AS session_id,\n       LogAttributes['prompt.id'] AS prompt_id,\n       LogAttributes['from_mode'] AS from_mode,\n       LogAttributes['to_mode'] AS to_mode,\n       LogAttributes['trigger'] AS trigger,\n       LogAttributes['action'] AS auth_action,\n       LogAttributes['success'] AS success,\n       LogAttributes['tool_name'] AS tool_name,\n       LogAttributes['decision'] AS decision,\n       LogAttributes['source'] AS source,\n       LogAttributes['tool_parameters'] AS tool_parameters,\n       toString(LogAttributes) AS log_attributes\nFROM otel_logs\nWHERE ServiceName = 'claude-code'\n  AND $__timeFilter(Timestamp)\n  AND $__conditionalAll(LogAttributes['session.id'] IN (${session_id:singlequote}), $session_id)\n  AND $__conditionalAll(if(LogAttributes['user.email'] != '', LogAttributes['user.email'], if(ResourceAttributes['enduser.id'] != '', ResourceAttributes['enduser.id'], LogAttributes['user.id'])) IN (${user:singlequote}), $user)\n  AND if(LogAttributes['event.name'] != '', LogAttributes['event.name'], if(EventName != '', EventName, Body)) IN ('tool_decision','permission_mode_changed','auth','internal_error')\nORDER BY Timestamp DESC\nLIMIT 1000\n",
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "countRows": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "id": 8,
+      "type": "table",
+      "title": "MCP / plugin / skill / hook events",
+      "gridPos": {
+        "x": 0,
+        "y": 39,
+        "w": 24,
+        "h": 10
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "queryType": "sql",
+          "rawSql": "\nSELECT Timestamp,\n       if(LogAttributes['event.name'] != '', LogAttributes['event.name'], if(EventName != '', EventName, Body)) AS event_name,\n       LogAttributes['session.id'] AS session_id,\n       LogAttributes['prompt.id'] AS prompt_id,\n       LogAttributes['status'] AS mcp_status,\n       LogAttributes['server_name'] AS server_name,\n       LogAttributes['transport_type'] AS transport_type,\n       LogAttributes['server_scope'] AS server_scope,\n       LogAttributes['plugin.name'] AS plugin_name,\n       LogAttributes['plugin.version'] AS plugin_version,\n       LogAttributes['marketplace.name'] AS marketplace_name,\n       LogAttributes['skill.name'] AS skill_name,\n       LogAttributes['hook_event'] AS hook_event,\n       LogAttributes['hook_name'] AS hook_name,\n       LogAttributes['total_duration_ms'] AS hook_duration_ms,\n       toString(LogAttributes) AS log_attributes\nFROM otel_logs\nWHERE ServiceName = 'claude-code'\n  AND $__timeFilter(Timestamp)\n  AND $__conditionalAll(LogAttributes['session.id'] IN (${session_id:singlequote}), $session_id)\n  AND $__conditionalAll(if(LogAttributes['user.email'] != '', LogAttributes['user.email'], if(ResourceAttributes['enduser.id'] != '', ResourceAttributes['enduser.id'], LogAttributes['user.id'])) IN (${user:singlequote}), $user)\n  AND if(LogAttributes['event.name'] != '', LogAttributes['event.name'], if(EventName != '', EventName, Body)) IN ('mcp_server_connection','plugin_installed','plugin_loaded','skill_activated','at_mention','hook_registered','hook_execution_start','hook_execution_complete','hook_plugin_metrics')\nORDER BY Timestamp DESC\nLIMIT 1000\n",
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "countRows": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "id": 9,
+      "type": "table",
+      "title": "Compaction and feedback survey events",
+      "gridPos": {
+        "x": 0,
+        "y": 49,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "queryType": "sql",
+          "rawSql": "\nSELECT Timestamp,\n       if(LogAttributes['event.name'] != '', LogAttributes['event.name'], if(EventName != '', EventName, Body)) AS event_name,\n       LogAttributes['session.id'] AS session_id,\n       LogAttributes['prompt.id'] AS prompt_id,\n       LogAttributes['trigger'] AS trigger,\n       LogAttributes['success'] AS success,\n       LogAttributes['duration_ms'] AS duration_ms,\n       LogAttributes['pre_tokens'] AS pre_tokens,\n       LogAttributes['post_tokens'] AS post_tokens,\n       LogAttributes['precompute_reuse'] AS precompute_reuse,\n       LogAttributes['event_type'] AS survey_event_type,\n       LogAttributes['survey_type'] AS survey_type,\n       LogAttributes['response'] AS survey_response,\n       toString(LogAttributes) AS log_attributes\nFROM otel_logs\nWHERE ServiceName = 'claude-code'\n  AND $__timeFilter(Timestamp)\n  AND $__conditionalAll(LogAttributes['session.id'] IN (${session_id:singlequote}), $session_id)\n  AND $__conditionalAll(if(LogAttributes['user.email'] != '', LogAttributes['user.email'], if(ResourceAttributes['enduser.id'] != '', ResourceAttributes['enduser.id'], LogAttributes['user.id'])) IN (${user:singlequote}), $user)\n  AND if(LogAttributes['event.name'] != '', LogAttributes['event.name'], if(EventName != '', EventName, Body)) IN ('compaction','feedback_survey')\nORDER BY Timestamp DESC\nLIMIT 500\n",
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "countRows": false,
+          "fields": ""
+        }
+      }
+    }
+  ]
+}

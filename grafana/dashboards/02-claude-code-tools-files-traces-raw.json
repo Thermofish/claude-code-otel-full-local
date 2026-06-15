@@ -1,0 +1,631 @@
+{
+  "id": null,
+  "uid": "claude-code-tools-files-traces-raw",
+  "title": "Claude Code / 02 Tools Files Traces Raw Bodies",
+  "tags": [
+    "claude-code",
+    "opentelemetry",
+    "local",
+    "full-detail"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "tool_name",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-clickhouse-datasource",
+          "uid": "clickhouse"
+        },
+        "query": "SELECT DISTINCT LogAttributes['tool_name'] AS value FROM otel_logs WHERE ServiceName='claude-code' AND Timestamp >= now() - INTERVAL 30 DAY AND value != '' ORDER BY value",
+        "refresh": 2,
+        "includeAll": true,
+        "multi": true,
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "session_id",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-clickhouse-datasource",
+          "uid": "clickhouse"
+        },
+        "query": "SELECT DISTINCT LogAttributes['session.id'] AS value FROM otel_logs WHERE ServiceName='claude-code' AND Timestamp >= now() - INTERVAL 30 DAY AND value != '' ORDER BY value DESC LIMIT 1000",
+        "refresh": 2,
+        "includeAll": true,
+        "multi": true,
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "model",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-clickhouse-datasource",
+          "uid": "clickhouse"
+        },
+        "query": "SELECT DISTINCT LogAttributes['model'] AS value FROM otel_logs WHERE ServiceName='claude-code' AND Timestamp >= now() - INTERVAL 30 DAY AND value != '' ORDER BY value",
+        "refresh": 2,
+        "includeAll": true,
+        "multi": true,
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "text",
+      "title": "Tool, file, raw body, and trace detail",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 3
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "\nThis view is for forensic detail: tools, files, Bash commands, MCP calls, trace spans, raw API body refs, and the full raw body files copied into ClickHouse. `tool_input` values are bounded by Claude Code; `OTEL_LOG_RAW_API_BODIES=file:<dir>` preserves untruncated Messages API request/response JSON files in `./claude-raw-api-bodies` and the `claude_raw_api_bodies_deduped` view.\n"
+      }
+    },
+    {
+      "id": 2,
+      "type": "table",
+      "title": "Tool call summary",
+      "gridPos": {
+        "x": 0,
+        "y": 3,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "queryType": "sql",
+          "rawSql": "\nSELECT LogAttributes['tool_name'] AS tool_name,\n       count() AS calls,\n       countIf(LogAttributes['success'] = 'true') AS successes,\n       countIf(LogAttributes['success'] = 'false') AS failures,\n       round(avg(toFloat64OrZero(LogAttributes['duration_ms'])), 2) AS avg_duration_ms,\n       quantile(0.95)(toFloat64OrZero(LogAttributes['duration_ms'])) AS p95_duration_ms,\n       sum(toUInt64OrZero(LogAttributes['tool_result_size_bytes'])) AS result_bytes\nFROM otel_logs\nWHERE ServiceName = 'claude-code'\n  AND $__timeFilter(Timestamp)\n  AND if(LogAttributes['event.name'] != '', LogAttributes['event.name'], if(EventName != '', EventName, Body)) = 'tool_result'\n  AND $__conditionalAll(LogAttributes['tool_name'] IN (${tool_name:singlequote}), $tool_name)\n  AND $__conditionalAll(LogAttributes['session.id'] IN (${session_id:singlequote}), $session_id)\nGROUP BY tool_name\nORDER BY calls DESC\nLIMIT 200\n",
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "countRows": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Tool call volume",
+      "gridPos": {
+        "x": 12,
+        "y": 3,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "queryType": "sql",
+          "rawSql": "\nSELECT $__timeInterval(Timestamp) AS time,\n       LogAttributes['tool_name'] AS tool_name,\n       count() AS value\nFROM otel_logs\nWHERE ServiceName = 'claude-code'\n  AND $__timeFilter(Timestamp)\n  AND if(LogAttributes['event.name'] != '', LogAttributes['event.name'], if(EventName != '', EventName, Body)) = 'tool_result'\n  AND $__conditionalAll(LogAttributes['tool_name'] IN (${tool_name:singlequote}), $tool_name)\n  AND $__conditionalAll(LogAttributes['session.id'] IN (${session_id:singlequote}), $session_id)\nGROUP BY time, tool_name\nORDER BY time\n",
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 4,
+      "type": "table",
+      "title": "Files touched from tool_input events",
+      "gridPos": {
+        "x": 0,
+        "y": 10,
+        "w": 24,
+        "h": 9
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "queryType": "sql",
+          "rawSql": "\nWITH\n  LogAttributes['tool_input'] AS ti,\n  LogAttributes['tool_parameters'] AS tp,\n  multiIf(\n    JSONExtractString(ti, 'file_path') != '', JSONExtractString(ti, 'file_path'),\n    JSONExtractString(ti, 'path') != '', JSONExtractString(ti, 'path'),\n    JSONExtractString(ti, 'notebook_path') != '', JSONExtractString(ti, 'notebook_path'),\n    JSONExtractString(tp, 'file_path') != '', JSONExtractString(tp, 'file_path'),\n    ''\n  ) AS file_path\nSELECT Timestamp,\n       if(LogAttributes['event.name'] != '', LogAttributes['event.name'], if(EventName != '', EventName, Body)) AS event_name,\n       LogAttributes['tool_name'] AS tool_name,\n       LogAttributes['tool_use_id'] AS tool_use_id,\n       LogAttributes['decision'] AS decision,\n       LogAttributes['source'] AS source,\n       LogAttributes['success'] AS success,\n       LogAttributes['session.id'] AS session_id,\n       LogAttributes['prompt.id'] AS prompt_id,\n       file_path,\n       ti AS tool_input,\n       tp AS tool_parameters\nFROM otel_logs\nWHERE ServiceName = 'claude-code'\n  AND $__timeFilter(Timestamp)\n  AND if(LogAttributes['event.name'] != '', LogAttributes['event.name'], if(EventName != '', EventName, Body)) IN ('tool_result', 'tool_decision')\n  AND $__conditionalAll(LogAttributes['tool_name'] IN (${tool_name:singlequote}), $tool_name)\n  AND $__conditionalAll(LogAttributes['session.id'] IN (${session_id:singlequote}), $session_id)\n  AND file_path != ''\nORDER BY Timestamp DESC\nLIMIT 1000\n",
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "countRows": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "id": 5,
+      "type": "table",
+      "title": "Files touched from trace span file_path attributes",
+      "gridPos": {
+        "x": 0,
+        "y": 19,
+        "w": 24,
+        "h": 9
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "queryType": "sql",
+          "rawSql": "\nSELECT Timestamp,\n       TraceId AS traceID,\n       SpanId,\n       ParentSpanId,\n       SpanName,\n       SpanAttributes['tool_name'] AS tool_name,\n       SpanAttributes['tool_use_id'] AS tool_use_id,\n       SpanAttributes['file_path'] AS file_path,\n       Duration / 1000000 AS duration_ms,\n       StatusCode,\n       toString(SpanAttributes) AS span_attributes\nFROM otel_traces\nWHERE ServiceName = 'claude-code'\n  AND $__timeFilter(Timestamp)\n  AND SpanAttributes['file_path'] != ''\nORDER BY Timestamp DESC\nLIMIT 1000\n",
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "countRows": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "id": 6,
+      "type": "table",
+      "title": "Bash / WorkspaceBash commands",
+      "gridPos": {
+        "x": 0,
+        "y": 28,
+        "w": 24,
+        "h": 9
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "queryType": "sql",
+          "rawSql": "\nWITH LogAttributes['tool_parameters'] AS tp\nSELECT Timestamp,\n       LogAttributes['tool_name'] AS tool_name,\n       LogAttributes['tool_use_id'] AS tool_use_id,\n       LogAttributes['success'] AS success,\n       LogAttributes['duration_ms'] AS duration_ms,\n       JSONExtractString(tp, 'full_command') AS full_command,\n       JSONExtractString(tp, 'bash_command') AS bash_command,\n       JSONExtractString(tp, 'timeout') AS timeout,\n       JSONExtractString(tp, 'description') AS description,\n       JSONExtractString(tp, 'git_commit_id') AS git_commit_id,\n       LogAttributes['error_type'] AS error_type,\n       LogAttributes['error'] AS error,\n       LogAttributes['session.id'] AS session_id,\n       LogAttributes['prompt.id'] AS prompt_id\nFROM otel_logs\nWHERE ServiceName = 'claude-code'\n  AND $__timeFilter(Timestamp)\n  AND if(LogAttributes['event.name'] != '', LogAttributes['event.name'], if(EventName != '', EventName, Body)) = 'tool_result'\n  AND LogAttributes['tool_name'] IN ('Bash', 'WorkspaceBash')\n  AND $__conditionalAll(LogAttributes['session.id'] IN (${session_id:singlequote}), $session_id)\nORDER BY Timestamp DESC\nLIMIT 1000\n",
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "countRows": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "id": 7,
+      "type": "table",
+      "title": "MCP tool calls and decisions",
+      "gridPos": {
+        "x": 0,
+        "y": 37,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "queryType": "sql",
+          "rawSql": "\nWITH LogAttributes['tool_parameters'] AS tp\nSELECT Timestamp,\n       if(LogAttributes['event.name'] != '', LogAttributes['event.name'], if(EventName != '', EventName, Body)) AS event_name,\n       LogAttributes['tool_name'] AS tool_name,\n       JSONExtractString(tp, 'mcp_server_name') AS mcp_server_name,\n       JSONExtractString(tp, 'mcp_tool_name') AS mcp_tool_name,\n       LogAttributes['mcp_server_scope'] AS mcp_server_scope,\n       LogAttributes['tool_use_id'] AS tool_use_id,\n       LogAttributes['decision'] AS decision,\n       LogAttributes['source'] AS source,\n       LogAttributes['success'] AS success,\n       LogAttributes['tool_input'] AS tool_input,\n       LogAttributes['session.id'] AS session_id,\n       LogAttributes['prompt.id'] AS prompt_id\nFROM otel_logs\nWHERE ServiceName = 'claude-code'\n  AND $__timeFilter(Timestamp)\n  AND if(LogAttributes['event.name'] != '', LogAttributes['event.name'], if(EventName != '', EventName, Body)) IN ('tool_result', 'tool_decision')\n  AND (JSONExtractString(tp, 'mcp_server_name') != '' OR LogAttributes['mcp_server_scope'] != '')\n  AND $__conditionalAll(LogAttributes['session.id'] IN (${session_id:singlequote}), $session_id)\nORDER BY Timestamp DESC\nLIMIT 1000\n",
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "countRows": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "id": 8,
+      "type": "table",
+      "title": "API request/response body_ref events",
+      "gridPos": {
+        "x": 12,
+        "y": 37,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "queryType": "sql",
+          "rawSql": "\nSELECT Timestamp,\n       if(LogAttributes['event.name'] != '', LogAttributes['event.name'], if(EventName != '', EventName, Body)) AS event_name,\n       LogAttributes['session.id'] AS session_id,\n       LogAttributes['prompt.id'] AS prompt_id,\n       LogAttributes['model'] AS model,\n       LogAttributes['request_id'] AS request_id,\n       LogAttributes['query_source'] AS query_source,\n       toUInt64OrZero(LogAttributes['body_length']) AS body_length,\n       LogAttributes['body_ref'] AS body_ref,\n       LogAttributes['body_truncated'] AS body_truncated,\n       substring(LogAttributes['body'], 1, 2000) AS inline_body_preview\nFROM otel_logs\nWHERE ServiceName = 'claude-code'\n  AND $__timeFilter(Timestamp)\n  AND if(LogAttributes['event.name'] != '', LogAttributes['event.name'], if(EventName != '', EventName, Body)) IN ('api_request_body', 'api_response_body', 'claude_code.raw_api_body_file')\n  AND $__conditionalAll(LogAttributes['session.id'] IN (${session_id:singlequote}), $session_id)\nORDER BY Timestamp DESC\nLIMIT 1000\n",
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "countRows": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "id": 9,
+      "type": "table",
+      "title": "Full raw API body files loaded into ClickHouse",
+      "gridPos": {
+        "x": 0,
+        "y": 46,
+        "w": 24,
+        "h": 10
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "queryType": "sql",
+          "rawSql": "\nSELECT IngestedAt,\n       DedupKey,\n       ModifiedAt,\n       Kind,\n       RequestOrBodyId,\n       Model,\n       RequestId,\n       StopReason,\n       BodyBytes,\n       BodySHA256,\n       FileName,\n       FilePath,\n       substring(Body, 1, 4000) AS body_preview\nFROM otel.claude_raw_api_bodies_deduped\nWHERE $__timeFilter_ms(IngestedAt)\nORDER BY IngestedAt DESC\nLIMIT 500\n",
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "countRows": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "id": 10,
+      "type": "table",
+      "title": "LLM request spans",
+      "gridPos": {
+        "x": 0,
+        "y": 56,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "queryType": "sql",
+          "rawSql": "\nSELECT Timestamp,\n       TraceId AS traceID,\n       SpanId,\n       ParentSpanId,\n       SpanName,\n       SpanAttributes['model'] AS model,\n       SpanAttributes['query_source'] AS query_source,\n       SpanAttributes['request_id'] AS request_id,\n       SpanAttributes['input_tokens'] AS input_tokens,\n       SpanAttributes['output_tokens'] AS output_tokens,\n       SpanAttributes['cache_read_tokens'] AS cache_read_tokens,\n       SpanAttributes['cache_creation_tokens'] AS cache_creation_tokens,\n       SpanAttributes['ttft_ms'] AS ttft_ms,\n       SpanAttributes['duration_ms'] AS duration_ms,\n       SpanAttributes['stop_reason'] AS stop_reason,\n       SpanAttributes['success'] AS success,\n       StatusCode,\n       toString(Events.Name) AS span_event_names\nFROM otel_traces\nWHERE ServiceName = 'claude-code'\n  AND $__timeFilter(Timestamp)\n  AND SpanName = 'claude_code.llm_request'\nORDER BY Timestamp DESC\nLIMIT 1000\n",
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "countRows": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "id": 11,
+      "type": "table",
+      "title": "Tool spans and tool output span events",
+      "gridPos": {
+        "x": 12,
+        "y": 56,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "queryType": "sql",
+          "rawSql": "\nSELECT Timestamp,\n       TraceId AS traceID,\n       SpanId,\n       ParentSpanId,\n       SpanName,\n       SpanAttributes['tool_name'] AS tool_name,\n       SpanAttributes['tool_use_id'] AS tool_use_id,\n       SpanAttributes['duration_ms'] AS duration_ms,\n       SpanAttributes['result_tokens'] AS result_tokens,\n       SpanAttributes['file_path'] AS file_path,\n       SpanAttributes['full_command'] AS full_command,\n       StatusCode,\n       StatusMessage,\n       toString(Events.Name) AS span_event_names,\n       toString(Events.Attributes) AS span_event_attributes\nFROM otel_traces\nWHERE ServiceName = 'claude-code'\n  AND $__timeFilter(Timestamp)\n  AND SpanName LIKE 'claude_code.tool%'\nORDER BY Timestamp DESC\nLIMIT 1000\n",
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "countRows": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "id": 12,
+      "type": "logs",
+      "title": "Loki raw event stream",
+      "gridPos": {
+        "x": 0,
+        "y": 65,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{service_name=\"claude-code\"}",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          }
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": true,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending"
+      }
+    }
+  ]
+}
